@@ -60,8 +60,8 @@ sudo apt install cargo pkg-config libusb-1.0-0-dev python3-gi python3-gi-cairo g
 
 ### 1. Clone and build the driver
 ```bash
-git clone https://github.com/DePexe/tomate-mtm-1106-linux-driver.git
-cd tomate-mtm-1106-linux-driver/driver
+git clone https://github.com/DePexe/Tomate-MTM-1106-linux-drive.git
+cd Tomate-MTM-1106-linux-drive/driver
 cargo build --release
 ```
 The compiled binary will be at `driver/target/release/v1060p`.
@@ -88,8 +88,8 @@ Description=Tomate MTM-1106 Linux Driver
 
 [Service]
 Type=simple
-WorkingDirectory=%h/tomate-mtm-1106-linux-driver/driver
-ExecStart=%h/tomate-mtm-1106-linux-driver/driver/target/release/v1060p
+WorkingDirectory=%h/Tomate-MTM-1106-linux-drive/driver
+ExecStart=%h/Tomate-MTM-1106-linux-drive/driver/target/release/v1060p
 Restart=on-failure
 RestartSec=3
 
@@ -118,7 +118,7 @@ Name=Tomate MTM-1106 Linux Driver
 GenericName=Drawing Tablet Calibration
 Comment=Test and calibrate pen pressure and precision for the Tomate MTM-1106 tablet
 Exec=/usr/bin/python3 /path/to/repo/tablet_config_gui.py
-Icon=/path/to/repo/driver/launcher/vinsa1060.png
+Icon=/path/to/repo/icon/iconlibretabletdrive.png
 Terminal=false
 Categories=Settings;HardwareSettings;
 Keywords=tablet;drawing;tomate;vinsa;pressure;driver;mtm-1106;

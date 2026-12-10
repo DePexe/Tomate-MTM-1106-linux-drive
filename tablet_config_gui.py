@@ -457,12 +457,17 @@ class TabletConfigApp(Gtk.Window):
         self.set_default_size(960, 600)
         self.set_border_width(0)
 
-        icon_path = Path.home() / "Tablet-VINSA-1060-Plus-Linux-Driver/driver/launcher/vinsa1060.png"
-        if icon_path.exists():
-            try:
-                self.set_icon_from_file(str(icon_path))
-            except Exception:
-                pass
+        repo_dir = Path(__file__).resolve().parent
+        for icon_path in (
+            repo_dir / "icon" / "iconlibretabletdrive.png",
+            repo_dir / "driver" / "launcher" / "vinsa1060.png",
+        ):
+            if icon_path.exists():
+                try:
+                    self.set_icon_from_file(str(icon_path))
+                    break
+                except Exception:
+                    pass
 
         self.cfg = load_config()
         self._suppress_save = False
