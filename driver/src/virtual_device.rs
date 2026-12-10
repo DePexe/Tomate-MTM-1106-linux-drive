@@ -2,6 +2,8 @@
 use std::io::Error;
 use std::collections::HashMap;
 
+use crate::config::{DriverConfig, TelemetrySender};
+
 use evdev::{
     uinput::{VirtualDevice, VirtualDeviceBuilder},
     AbsInfo, AbsoluteAxisType, AttributeSet, EventType, InputEvent, Key, Synchronization,
@@ -72,10 +74,12 @@ pub struct DeviceDispatcher {
     virtual_keyboard: VirtualDevice,
     was_touching: bool,
     is_mouse_mode: bool,
-    last_x: i32,
-    last_y: i32,
+    last_x: f32,
+    last_y: f32,
     last_valid_x: i32,
     mouse_area_scale: f32,
+    config: DriverConfig,
+    telemetry: TelemetrySender,
 }
 
 impl Default for DeviceDispatcher {
@@ -114,6 +118,10 @@ impl DeviceDispatcher {
                 .cloned()
                 .collect();
 
+        let config = DriverConfig::load_or_create();
+        let is_mouse_mode = config.mouse_mode;
+        let mouse_area_scale = config.mouse_area_scale;
+
         DeviceDispatcher {
             tablet_last_raw_pressed_buttons: 0xFFFF,
             pen_last_raw_pressed_button: 0,
@@ -136,25 +144,65 @@ impl DeviceDispatcher {
             )
             .expect("Error building virtual keyboard"),
             was_touching: false,
-            is_mouse_mode: true,
-            last_x: 2048,
-            last_y: 2048,
-            mouse_area_scale: 0.3,
+            is_mouse_mode,
+            last_x: 2048.0,
+            last_y: 2048.0,
+            mouse_area_scale,
             last_valid_x: 2048,
+            config,
+            telemetry: TelemetrySender::new(),
         }
     }
 
+    pub fn apply_config(&mut self, cfg: DriverConfig) {
+        self.is_mouse_mode = cfg.mouse_mode;
+        self.mouse_area_scale = cfg.mouse_area_scale;
+        self.config = cfg;
+        eprintln!(
+            "Config reloaded: mode={} threshold={} max_delta={} gamma={:.2} smoothing={:.2}",
+            if self.is_mouse_mode { "MOUSE" } else { "TABLET" },
+            if self.is_mouse_mode {
+                self.config.mouse_threshold
+            } else {
+                self.config.tablet_threshold
+            },
+            if self.is_mouse_mode {
+                self.config.mouse_max_delta
+            } else {
+                self.config.tablet_max_delta
+            },
+            if self.is_mouse_mode {
+                self.config.mouse_gamma
+            } else {
+                self.config.tablet_gamma
+            },
+            if self.is_mouse_mode {
+                self.config.mouse_smoothing
+            } else {
+                self.config.tablet_smoothing
+            }
+        );
+    }
+
     fn smooth_coordinates(&mut self, x: i32, y: i32) -> (i32, i32) {
-        let (smoothed_x, smoothed_y) = if self.is_mouse_mode {
-            ((self.last_x * 1 + x) / 2, (self.last_y * 1 + y) / 2)
+        let xf = x as f32;
+        let yf = y as f32;
+
+        // Snap immediately on large jumps (e.g. lifting and placing the pen elsewhere)
+        if (xf - self.last_x).abs() > 200.0 || (yf - self.last_y).abs() > 200.0 {
+            self.last_x = xf;
+            self.last_y = yf;
         } else {
-            ((self.last_x * 3 + x) / 4, (self.last_y * 3 + y) / 4)
-        };
+            let alpha = if self.is_mouse_mode {
+                self.config.mouse_smoothing
+            } else {
+                self.config.tablet_smoothing
+            };
+            self.last_x += (xf - self.last_x) * alpha;
+            self.last_y += (yf - self.last_y) * alpha;
+        }
 
-        self.last_x = smoothed_x;
-        self.last_y = smoothed_y;
-
-        (smoothed_x, smoothed_y)
+        (self.last_x.round() as i32, self.last_y.round() as i32)
     }
 
     pub fn syn(&mut self) -> Result<(), Error> {
@@ -174,6 +222,22 @@ impl DeviceDispatcher {
     pub fn dispatch(&mut self, raw_data: &RawDataReader) {
         self.emit_pen_events(raw_data);
         self.emit_tablet_events(raw_data);
+    }
+
+    pub fn release_all(&mut self) {
+        if self.was_touching {
+            let _ = self.virtual_pen.emit(&[InputEvent::new(
+                EventType::KEY,
+                Key::BTN_TOUCH.code(),
+                Self::RELEASED,
+            )]);
+            self.was_touching = false;
+        }
+        self.raw_pen_buttons_to_pen_key_events(2);
+        self.pen_last_raw_pressed_button = 0;
+        self.binary_flags_to_tablet_key_events(0xFFFF);
+        self.tablet_last_raw_pressed_buttons = 0xFFFF;
+        let _ = self.syn();
     }
 
     fn emit_tablet_events(&mut self, raw_data: &RawDataReader) {
@@ -291,10 +355,22 @@ impl DeviceDispatcher {
         self.pen_last_raw_pressed_button = raw_pen_buttons;
 
         // Pressure normalization by mode
+        let raw_pressure = raw_data.pressure();
+        let raw_delta = 2000 - raw_pressure;
         let normalized_pressure = if self.is_mouse_mode {
-            Self::normalize_pressure_mode(raw_data.pressure(), 800, 2)
+            Self::normalize_pressure_mode(
+                raw_pressure,
+                self.config.mouse_threshold,
+                self.config.mouse_max_delta,
+                self.config.mouse_gamma,
+            )
         } else {
-            Self::normalize_pressure_mode(raw_data.pressure(), 510, 3)
+            Self::normalize_pressure_mode(
+                raw_pressure,
+                self.config.tablet_threshold,
+                self.config.tablet_max_delta,
+                self.config.tablet_gamma,
+            )
         };
 
         let (smoothed_x, smoothed_y) = if is_multimedia_area {
@@ -310,14 +386,38 @@ impl DeviceDispatcher {
             is_multimedia_area
         );
 
-        self.pen_emit_touch(raw_data);
+        self.pen_emit_touch(normalized_pressure);
+
+        self.telemetry.send(
+            raw_pressure,
+            raw_delta,
+            normalized_pressure,
+            smoothed_x,
+            smoothed_y,
+            normalized_pressure > 0,
+            self.is_mouse_mode,
+        );
     }
 
-    fn normalize_pressure_mode(raw_pressure: i32, threshold: i32, scaling: i32) -> i32 {
-        match 2000 - raw_pressure {
-            x if x <= threshold => 0,
-            x => x * scaling,
+    fn normalize_pressure_mode(
+        raw_pressure: i32,
+        threshold: i32,
+        max_delta: i32,
+        gamma: f32,
+    ) -> i32 {
+        const MAX_OUTPUT_PRESSURE: f32 = 8191.0;
+
+        let delta = 2000 - raw_pressure;
+        if delta <= threshold {
+            return 0;
         }
+
+        let range = (max_delta - threshold).max(1) as f32;
+        let normalized = ((delta - threshold) as f32 / range).clamp(0.0, 1.0);
+        let curved = normalized.powf(gamma);
+        (curved * MAX_OUTPUT_PRESSURE)
+            .round()
+            .clamp(1.0, MAX_OUTPUT_PRESSURE) as i32
     }
 
     fn raw_pen_abs_to_pen_abs_events(&mut self, x_axis: i32, y_axis: i32, pressure: i32, is_multimedia_area: bool) {
@@ -356,13 +456,7 @@ impl DeviceDispatcher {
         )]).expect("Error emitting Pressure.");
     }
 
-    fn pen_emit_touch(&mut self, raw_data: &RawDataReader) {
-        let normalized_pressure = if self.is_mouse_mode {
-            Self::normalize_pressure_mode(raw_data.pressure(), 800, 2)
-        } else {
-            Self::normalize_pressure_mode(raw_data.pressure(), 510, 3)
-        };
-
+    fn pen_emit_touch(&mut self, normalized_pressure: i32) {
         let is_touching = normalized_pressure > 0;
         if let Some(state) = match (self.was_touching, is_touching) {
             (false, true) => Some(Self::PRESSED),
