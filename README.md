@@ -4,6 +4,8 @@ A user-space Linux driver and real-time pressure calibration GUI for the **Tomat
 
 This project is a fork of [feveal/Tablet-VINSA-1060-Plus-Linux-Driver](https://github.com/feveal/Tablet-VINSA-1060-Plus-Linux-Driver), enhanced with automatic USB reconnection, a smooth gamma-based pressure curve, floating-point coordinate smoothing, live configuration hot-reloading, and a native GTK3 calibration & drawing test GUI.
 
+![Calibration and Pressure Test GUI](screenshots/calibration-gui.png)
+
 ---
 
 ## Features
