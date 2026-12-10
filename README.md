@@ -29,8 +29,6 @@ This project is a fork of [feveal/Tablet-VINSA-1060-Plus-Linux-Driver](https://g
 
 ## Button Mapping
 
-![Tablet button layout](driver/launcher/help/v1060p.png)
-
 | Tablet Button | Action |
 | :--- | :--- |
 | **`B`** | Toggle between **TABLET** (full area) and **MOUSE** mode |
