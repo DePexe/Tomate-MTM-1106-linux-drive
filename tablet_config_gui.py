@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Tomate MTM-1106 / VINSA 1060 Plus — Calibração e Teste de Pressão (GTK3 + Cairo)
-Integra diretamente com o driver v1060p via ~/.config/tomate-tablet/config.conf
-e telemetria em tempo real via Unix Datagram socket.
+Tomate MTM-1106 / VINSA 1060 Plus — Pressure Calibration & Test GUI (GTK3 + Cairo)
+Integrates directly with the v1060p driver via ~/.config/tomate-tablet/config.conf
+and real-time telemetry over a local Unix Datagram socket.
 """
 
 import math
@@ -101,7 +101,7 @@ def compute_curve_output(delta: float, threshold: float, max_delta: float, gamma
 
 
 def pressure_to_rgb(p: float):
-    """Gradiente visual: azul (leve) -> verde (médio) -> laranja/vermelho (forte)."""
+    """Visual pressure gradient: blue (light) -> green (medium) -> orange/red (heavy)."""
     p = max(0.0, min(1.0, p))
     if p < 0.33:
         t = p / 0.33
@@ -145,31 +145,31 @@ class PressureCurveWidget(Gtk.DrawingArea):
         gw = max(10, w - pad_l - pad_r)
         gh = max(10, h - pad_t - pad_b)
 
-        # Fundo escuro
+        # Dark background
         cr.set_source_rgb(0.11, 0.12, 0.14)
         cr.rectangle(0, 0, w, h)
         cr.fill()
 
-        # Área do gráfico
+        # Plot area
         cr.set_source_rgb(0.15, 0.16, 0.19)
         cr.rectangle(pad_l, pad_t, gw, gh)
         cr.fill()
 
-        # Zona morta (threshold)
+        # Deadzone (threshold)
         max_x = 2048.0
         thr_x = pad_l + (min(self.threshold, max_x) / max_x) * gw
         cr.set_source_rgba(0.85, 0.28, 0.28, 0.14)
         cr.rectangle(pad_l, pad_t, max(0, thr_x - pad_l), gh)
         cr.fill()
 
-        # Zona de saturação (acima de max_delta)
+        # Saturation zone (above max_delta)
         sat_x = pad_l + (min(self.max_delta, max_x) / max_x) * gw
         if sat_x < pad_l + gw:
             cr.set_source_rgba(0.25, 0.78, 0.45, 0.10)
             cr.rectangle(sat_x, pad_t, (pad_l + gw) - sat_x, gh)
             cr.fill()
 
-        # Grade
+        # Grid
         cr.set_line_width(1.0)
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(10)
@@ -197,7 +197,7 @@ class PressureCurveWidget(Gtk.DrawingArea):
             cr.move_to(x - 10, pad_t + gh + 16)
             cr.show_text(str(val))
 
-        # Linhas tracejadas de threshold e max_delta
+        # Dashed threshold and max_delta markers
         cr.set_dash([4.0, 4.0])
         cr.set_line_width(1.2)
         cr.set_source_rgba(0.95, 0.42, 0.42, 0.75)
@@ -211,14 +211,14 @@ class PressureCurveWidget(Gtk.DrawingArea):
         cr.stroke()
         cr.set_dash([])
 
-        # Linha linear de referência (tênue)
+        # Linear reference guide
         cr.set_source_rgba(1, 1, 1, 0.16)
         cr.set_line_width(1.0)
         cr.move_to(thr_x, pad_t + gh)
         cr.line_to(sat_x, pad_t)
         cr.stroke()
 
-        # Curva real
+        # Active pressure curve
         cr.set_source_rgb(0.24, 0.74, 0.98)
         cr.set_line_width(2.5)
         steps = 160
@@ -233,7 +233,7 @@ class PressureCurveWidget(Gtk.DrawingArea):
                 cr.line_to(px, py)
         cr.stroke()
 
-        # Ponto ao vivo da caneta
+        # Live pen indicator
         if self.live_active:
             clamped_delta = max(0.0, min(max_x, float(self.live_delta)))
             lx = pad_l + (clamped_delta / max_x) * gw
@@ -255,7 +255,7 @@ class PressureCurveWidget(Gtk.DrawingArea):
             cr.arc(lx, ly, 5.5, 0, 2 * math.pi)
             cr.stroke()
 
-        # Borda
+        # Border
         cr.set_source_rgba(1, 1, 1, 0.18)
         cr.set_line_width(1.0)
         cr.rectangle(pad_l, pad_t, gw, gh)
@@ -314,7 +314,7 @@ class DrawTestCanvas(Gtk.DrawingArea):
         cr.set_source_rgb(0.97, 0.97, 0.98)
         cr.paint()
 
-        # Grade suave de guia
+        # Subtle guide grid
         w, h = self.surface.get_width(), self.surface.get_height()
         cr.set_source_rgba(0.0, 0.0, 0.0, 0.045)
         cr.set_line_width(1.0)
@@ -340,7 +340,6 @@ class DrawTestCanvas(Gtk.DrawingArea):
         driver_p, driver_recent = self.get_driver_pressure()
         if gdk_p is not None:
             self.last_gdk_pressure = float(gdk_p)
-            # Se GDK retornou pressão real da caneta, usa ela; se veio 0/1 fixo mas o driver está ativo, mostra ambos
             p = float(gdk_p)
             if driver_recent and p <= 0.001 and driver_p > 0.001:
                 p = driver_p
@@ -426,11 +425,11 @@ class DrawTestCanvas(Gtk.DrawingArea):
         cr.set_source_surface(self.surface, 0, 0)
         cr.paint()
 
-        # Badge discreto de status no canto superior esquerdo do canvas
+        # Status overlay badge in the top-left corner of the canvas
         driver_p, driver_recent = self.get_driver_pressure()
         gdk_str = f"{int(round(self.last_gdk_pressure * 100))}%" if self.last_gdk_pressure is not None else "--"
         drv_str = f"{int(round(driver_p * 100))}%" if driver_recent else "--"
-        text = f"Área de Teste  |  Pressão App (GDK): {gdk_str}  •  Driver: {drv_str}"
+        text = f"Test Canvas  |  App Pressure (GDK): {gdk_str}  •  Driver: {drv_str}"
 
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(11)
@@ -444,7 +443,7 @@ class DrawTestCanvas(Gtk.DrawingArea):
         cr.move_to(bx + 9, by + 16)
         cr.show_text(text)
 
-        # Borda do canvas
+        # Canvas border
         cr.set_source_rgba(0, 0, 0, 0.25)
         cr.set_line_width(1.0)
         cr.rectangle(0.5, 0.5, alloc.width - 1, alloc.height - 1)
@@ -453,7 +452,7 @@ class DrawTestCanvas(Gtk.DrawingArea):
 
 class TabletConfigApp(Gtk.Window):
     def __init__(self):
-        super().__init__(title="Tomate MTM-1106 — Calibração e Pressão")
+        super().__init__(title="Tomate MTM-1106 Linux Driver")
         self.set_default_size(960, 600)
         self.set_border_width(0)
 
@@ -473,7 +472,7 @@ class TabletConfigApp(Gtk.Window):
         self._suppress_save = False
         self._save_timer_id = None
 
-        # Telemetria ao vivo do driver
+        # Live telemetry from the driver
         self.live_raw = 2000
         self.live_delta = 0
         self.live_norm = 0
@@ -503,7 +502,7 @@ class TabletConfigApp(Gtk.Window):
             self.sock.setblocking(False)
             GLib.io_add_watch(self.sock.fileno(), GLib.IO_IN, self._on_telemetry_readable)
         except Exception as exc:
-            print(f"Aviso: telemetria indisponível: {exc}", file=sys.stderr)
+            print(f"Warning: live telemetry unavailable: {exc}", file=sys.stderr)
             self.sock = None
 
     def _on_telemetry_readable(self, _fd, _condition):
@@ -542,35 +541,35 @@ class TabletConfigApp(Gtk.Window):
         return (max(0.0, min(1.0, self.live_norm / 8191.0)), recent)
 
     def _build_ui(self):
-        # HeaderBar nativa
+        # Native HeaderBar
         hb = Gtk.HeaderBar()
         hb.set_show_close_button(True)
         hb.props.title = "Tomate MTM-1106"
-        hb.props.subtitle = "Calibração de Pressão e Precisão em Tempo Real"
+        hb.props.subtitle = "Real-Time Pressure & Precision Calibration"
         self.set_titlebar(hb)
 
-        self.status_label = Gtk.Label(label="Verificando driver...")
+        self.status_label = Gtk.Label(label="Checking driver...")
         self.status_label.set_margin_end(8)
         hb.pack_end(self.status_label)
 
-        restart_btn = Gtk.Button(label="Reiniciar Driver")
-        restart_btn.set_tooltip_text("Reinicia o serviço tomate-tablet.service")
+        restart_btn = Gtk.Button(label="Restart Driver")
+        restart_btn.set_tooltip_text("Restart the tomate-tablet.service systemd user service")
         restart_btn.connect("clicked", self.on_restart_driver)
         hb.pack_end(restart_btn)
 
-        hb_clear_btn = Gtk.Button(label="Limpar Quadro")
-        hb_clear_btn.set_tooltip_text("Limpa os desenhos da área de teste (atalho: Ctrl+L ou Delete)")
+        hb_clear_btn = Gtk.Button(label="Clear Canvas")
+        hb_clear_btn.set_tooltip_text("Clear the test drawing canvas (shortcut: Ctrl+L or Delete)")
         hb_clear_btn.connect("clicked", lambda _b: self.canvas.clear())
         hb.pack_end(hb_clear_btn)
 
         self.connect("key-press-event", self.on_key_press)
 
-        # Layout principal (2 colunas)
+        # Main 2-column layout
         main_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         main_box.set_border_width(14)
         self.add(main_box)
 
-        # === COLUNA ESQUERDA: Controles + Gráfico ===
+        # === LEFT COLUMN: Controls + Curve ===
         left_scroll = Gtk.ScrolledWindow()
         left_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         left_scroll.set_size_request(390, -1)
@@ -580,14 +579,14 @@ class TabletConfigApp(Gtk.Window):
         left_box.set_margin_end(6)
         left_scroll.add(left_box)
 
-        # Seletor de modo
+        # Mode selector
         mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        mode_lbl = Gtk.Label(label="<b>Modo ativo:</b>")
+        mode_lbl = Gtk.Label(label="<b>Active Mode:</b>")
         mode_lbl.set_use_markup(True)
         mode_lbl.set_xalign(0)
         mode_box.pack_start(mode_lbl, True, True, 0)
 
-        self.btn_mode_tablet = Gtk.RadioButton.new_with_label_from_widget(None, "TABLET (Desenho)")
+        self.btn_mode_tablet = Gtk.RadioButton.new_with_label_from_widget(None, "TABLET (Drawing)")
         self.btn_mode_tablet.set_mode(False)
         self.btn_mode_mouse = Gtk.RadioButton.new_with_label_from_widget(self.btn_mode_tablet, "MOUSE")
         self.btn_mode_mouse.set_mode(False)
@@ -596,58 +595,58 @@ class TabletConfigApp(Gtk.Window):
         mode_box.pack_start(self.btn_mode_mouse, False, False, 0)
         left_box.pack_start(mode_box, False, False, 0)
 
-        # Curva de pressão
+        # Pressure curve graph
         self.curve_widget = PressureCurveWidget()
         left_box.pack_start(self.curve_widget, False, False, 0)
 
-        # Barra de pressão ao vivo + Telemetria
+        # Live pressure bar + Telemetry
         self.pressure_bar = Gtk.ProgressBar()
         self.pressure_bar.set_show_text(True)
-        self.pressure_bar.set_text("Encoste a caneta na mesa para testar")
+        self.pressure_bar.set_text("Touch the pen to the tablet to test")
         left_box.pack_start(self.pressure_bar, False, False, 0)
 
         telem_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self.telemetry_label = Gtk.Label(label="Bruto: --  |  Delta: --  |  Pico: --")
+        self.telemetry_label = Gtk.Label(label="Raw: --  |  Delta: --  |  Peak: --")
         self.telemetry_label.set_xalign(0)
         telem_box.pack_start(self.telemetry_label, True, True, 0)
 
-        btn_use_peak = Gtk.Button(label="Pico → Máx")
+        btn_use_peak = Gtk.Button(label="Peak → Max")
         btn_use_peak.set_tooltip_text(
-            "Pressione a caneta na força máxima confortável e clique aqui para definir o 100% da pressão."
+            "Press the pen at your comfortable maximum force and click here to set 100% pressure."
         )
         btn_use_peak.connect("clicked", self.on_use_peak_as_max)
         telem_box.pack_start(btn_use_peak, False, False, 0)
 
-        btn_reset_peak = Gtk.Button(label="Zerar Pico")
+        btn_reset_peak = Gtk.Button(label="Reset Peak")
         btn_reset_peak.connect("clicked", self.on_reset_peak)
         telem_box.pack_start(btn_reset_peak, False, False, 0)
         left_box.pack_start(telem_box, False, False, 0)
 
         left_box.pack_start(Gtk.Separator(), False, False, 2)
 
-        # Presets rápidos
-        presets_lbl = Gtk.Label(label="<b>Presets rápidos:</b>")
+        # Quick presets
+        presets_lbl = Gtk.Label(label="<b>Quick Presets:</b>")
         presets_lbl.set_use_markup(True)
         presets_lbl.set_xalign(0)
         left_box.pack_start(presets_lbl, False, False, 0)
 
         presets_grid = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         for name, gamma, smooth in (
-            ("Fino / Preciso", 1.75, 0.80),
-            ("Equilibrado", 1.40, 0.70),
+            ("Fine / Precise", 1.75, 0.80),
+            ("Balanced", 1.40, 0.70),
             ("Linear", 1.00, 0.85),
-            ("Macio", 0.75, 0.70),
+            ("Soft", 0.75, 0.70),
         ):
             b = Gtk.Button(label=name)
             b.connect("clicked", self.on_preset_clicked, gamma, smooth)
             presets_grid.pack_start(b, True, True, 0)
         left_box.pack_start(presets_grid, False, False, 0)
 
-        # Sliders de ajuste
+        # Tuning sliders
         self.scale_threshold, self.val_threshold = self._add_slider(
             left_box,
-            "Limiar inicial (Threshold)",
-            "Força mínima para iniciar o traço (evita risco ao flutuar)",
+            "Initial Threshold",
+            "Minimum force to start a stroke (prevents marks while hovering)",
             0,
             1800,
             5,
@@ -656,8 +655,8 @@ class TabletConfigApp(Gtk.Window):
         )
         self.scale_max_delta, self.val_max_delta = self._add_slider(
             left_box,
-            "Força para 100% (Máx. Delta)",
-            "Diminua se precisar apertar muito forte para atingir traço grosso",
+            "Max Pressure Force (Max Delta)",
+            "Lower this if you have to press too hard to reach 100% thickness",
             600,
             2048,
             10,
@@ -666,8 +665,8 @@ class TabletConfigApp(Gtk.Window):
         )
         self.scale_gamma, self.val_gamma = self._add_slider(
             left_box,
-            "Curva de Pressão (Gamma)",
-            "< 1.0 engrossa rápido  |  1.0 linear  |  > 1.0 mais controle no leve",
+            "Pressure Curve (Gamma)",
+            "< 1.0 thicker faster  |  1.0 linear  |  > 1.0 finer light-stroke control",
             0.30,
             3.00,
             0.05,
@@ -676,8 +675,8 @@ class TabletConfigApp(Gtk.Window):
         )
         self.scale_smoothing, self.val_smoothing = self._add_slider(
             left_box,
-            "Resposta do Cursor (Suavização)",
-            "1.00 = bruto/instantâneo  |  menor = mais suave",
+            "Cursor Responsiveness (Smoothing)",
+            "1.00 = raw/instant  |  lower = smoother",
             0.15,
             1.00,
             0.05,
@@ -685,12 +684,12 @@ class TabletConfigApp(Gtk.Window):
             self.on_slider_changed,
         )
 
-        # Área do modo mouse (só visível no modo MOUSE)
+        # Mouse area scale (only visible in MOUSE mode)
         self.mouse_area_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.scale_mouse_area, self.val_mouse_area = self._add_slider(
             self.mouse_area_box,
-            "Área útil (Modo MOUSE)",
-            "Proporção da mesa usada no modo mouse",
+            "Active Area (MOUSE Mode)",
+            "Proportion of the tablet surface used in mouse mode",
             0.10,
             1.00,
             0.05,
@@ -699,33 +698,32 @@ class TabletConfigApp(Gtk.Window):
         )
         left_box.pack_start(self.mouse_area_box, False, False, 0)
 
-        # Rodapé da coluna esquerda
+        # Left column footer
         footer_left = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        btn_defaults = Gtk.Button(label="Restaurar Padrões")
+        btn_defaults = Gtk.Button(label="Restore Defaults")
         btn_defaults.connect("clicked", self.on_restore_defaults)
         footer_left.pack_start(btn_defaults, False, False, 0)
 
-        self.saved_label = Gtk.Label(label="Aplicado automaticamente ao driver")
+        self.saved_label = Gtk.Label(label="Applied automatically to driver")
         self.saved_label.set_xalign(1)
         self.saved_label.get_style_context().add_class("dim-label")
         footer_left.pack_start(self.saved_label, True, True, 0)
         left_box.pack_end(footer_left, False, False, 4)
 
-        # === COLUNA DIREITA: Barra de controle no topo + Canvas de Teste ===
+        # === RIGHT COLUMN: Top Toolbar + Drawing Test Canvas ===
         right_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         main_box.pack_start(right_box, True, True, 0)
 
         self.canvas = DrawTestCanvas(self.get_driver_pressure)
 
-        # Barra superior do canvas (sempre visível mesmo em telas menores)
         canvas_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        btn_clear = Gtk.Button(label="🗑 Limpar Quadro")
-        btn_clear.set_tooltip_text("Limpa o quadro de teste (atalho: Ctrl+L ou Delete)")
+        btn_clear = Gtk.Button(label="🗑 Clear Canvas")
+        btn_clear.set_tooltip_text("Clear the test drawing canvas (shortcut: Ctrl+L or Delete)")
         btn_clear.get_style_context().add_class("destructive-action")
         btn_clear.connect("clicked", lambda _b: self.canvas.clear())
         canvas_bar.pack_start(btn_clear, False, False, 0)
 
-        brush_lbl = Gtk.Label(label="Pincel máx.:")
+        brush_lbl = Gtk.Label(label="Max brush:")
         canvas_bar.pack_start(brush_lbl, False, False, 0)
 
         brush_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 4, 40, 1)
@@ -735,8 +733,8 @@ class TabletConfigApp(Gtk.Window):
         brush_scale.connect("value-changed", lambda s: setattr(self.canvas, "max_brush_size", s.get_value()))
         canvas_bar.pack_start(brush_scale, False, False, 0)
 
-        color_check = Gtk.CheckButton(label="Cor por pressão")
-        color_check.set_tooltip_text("Azul (leve) → Verde (médio) → Vermelho (forte)")
+        color_check = Gtk.CheckButton(label="Pressure color")
+        color_check.set_tooltip_text("Blue (light) → Green (medium) → Red (heavy)")
         color_check.set_active(True)
         color_check.connect("toggled", lambda c: setattr(self.canvas, "pressure_color_mode", c.get_active()))
         canvas_bar.pack_end(color_check, False, False, 0)
@@ -803,7 +801,7 @@ class TabletConfigApp(Gtk.Window):
         self.val_max_delta.set_text(f"{int(self.cfg[f'{p}_max_delta'])}")
         self.val_gamma.set_text(f"{self.cfg[f'{p}_gamma']:.2f}")
         sm = self.cfg[f"{p}_smoothing"]
-        sm_tag = " (direto)" if sm >= 0.99 else ""
+        sm_tag = " (raw)" if sm >= 0.99 else ""
         self.val_smoothing.set_text(f"{sm:.2f}{sm_tag}")
         self.val_mouse_area.set_text(f"{int(round(self.cfg['mouse_area_scale'] * 100))}%")
 
@@ -816,9 +814,9 @@ class TabletConfigApp(Gtk.Window):
         self._save_timer_id = None
         try:
             save_config(self.cfg)
-            self.saved_label.set_text("Salvo e aplicado ao driver ✓")
+            self.saved_label.set_text("Saved and applied to driver ✓")
         except Exception as exc:
-            self.saved_label.set_text(f"Erro ao salvar: {exc}")
+            self.saved_label.set_text(f"Save error: {exc}")
         return False
 
     def on_mode_toggled(self, _btn):
@@ -850,7 +848,7 @@ class TabletConfigApp(Gtk.Window):
 
         self._update_value_labels()
         self.curve_widget.update_params(thr, mx, gm)
-        self.saved_label.set_text("Aplicando...")
+        self.saved_label.set_text("Applying...")
         self._schedule_save()
 
     def on_preset_clicked(self, _btn, gamma: float, smoothing: float):
@@ -886,10 +884,10 @@ class TabletConfigApp(Gtk.Window):
     def on_restart_driver(self, _btn):
         try:
             subprocess.Popen(["systemctl", "--user", "restart", "tomate-tablet.service"])
-            self.status_label.set_markup("<span foreground='#f0c040'>Reiniciando...</span>")
+            self.status_label.set_markup("<span foreground='#f0c040'>Restarting...</span>")
             GLib.timeout_add(1500, self._refresh_driver_status)
         except Exception as exc:
-            self.status_label.set_text(f"Erro: {exc}")
+            self.status_label.set_text(f"Error: {exc}")
 
     def _refresh_driver_status(self):
         try:
@@ -904,9 +902,9 @@ class TabletConfigApp(Gtk.Window):
             active = False
 
         if active:
-            self.status_label.set_markup("<span foreground='#3dd68c'><b>● Driver ativo</b></span>")
+            self.status_label.set_markup("<span foreground='#3dd68c'><b>● Driver active</b></span>")
         else:
-            self.status_label.set_markup("<span foreground='#f26464'><b>● Driver parado</b></span>")
+            self.status_label.set_markup("<span foreground='#f26464'><b>● Driver stopped</b></span>")
         return True
 
     def _on_ui_tick(self):
@@ -914,15 +912,15 @@ class TabletConfigApp(Gtk.Window):
         if recent:
             frac = max(0.0, min(1.0, self.live_norm / 8191.0))
             self.pressure_bar.set_fraction(frac)
-            self.pressure_bar.set_text(f"Pressão de saída: {self.live_norm} / 8191  ({int(round(frac * 100))}%)")
+            self.pressure_bar.set_text(f"Output pressure: {self.live_norm} / 8191  ({int(round(frac * 100))}%)")
             self.telemetry_label.set_text(
-                f"Bruto: {self.live_raw}  |  Delta: {self.live_delta}  |  Pico: {self.peak_delta}"
+                f"Raw: {self.live_raw}  |  Delta: {self.live_delta}  |  Peak: {self.peak_delta}"
             )
             self.curve_widget.update_live(self.live_delta, self.live_norm, True)
         else:
             self.pressure_bar.set_fraction(0.0)
-            self.pressure_bar.set_text("Encoste ou aproxime a caneta da mesa")
-            self.telemetry_label.set_text(f"Bruto: --  |  Delta: --  |  Pico: {self.peak_delta}")
+            self.pressure_bar.set_text("Touch or hover the pen over the tablet")
+            self.telemetry_label.set_text(f"Raw: --  |  Delta: --  |  Peak: {self.peak_delta}")
             self.curve_widget.update_live(0, 0, False)
         return True
 
@@ -943,7 +941,6 @@ class TabletConfigApp(Gtk.Window):
 def main():
     win = TabletConfigApp()
     win.show_all()
-    # Garante visibilidade inicial correta da área do mouse
     win.mouse_area_box.set_visible(win.cfg["mode"] == "mouse")
     Gtk.main()
 
